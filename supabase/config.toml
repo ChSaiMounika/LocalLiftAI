@@ -1,0 +1,4 @@
+project_id = "locallift-ai"
+
+[functions.assistant]
+verify_jwt = true
