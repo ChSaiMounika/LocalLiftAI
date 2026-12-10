@@ -1,11 +1,23 @@
 import { useState } from 'react';
-import { Mic, LayoutDashboard, Globe, ShieldCheck, LogOut, Menu, X, MessageCircle } from 'lucide-react';
+import {
+  Mic,
+  LayoutDashboard,
+  Globe,
+  ShieldCheck,
+  LogOut,
+  Menu,
+  X,
+  MessageCircle,
+} from 'lucide-react';
 import { useApp } from '@/lib/app-context';
 import type { Route } from '@/App';
 
 export function Navbar({ route, navigate }: { route: Route; navigate: (r: Route) => void }) {
-  const { profile, t, uiLang, setUiLang, signOut } = useApp();
+  const { user, profile, t, uiLang, setUiLang, signOut } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const loggedIn = Boolean(user);
+  const isAdmin = profile?.role === 'admin';
 
   const langs: { code: 'en' | 'te' | 'hi'; label: string }[] = [
     { code: 'en', label: 'EN' },
@@ -16,6 +28,12 @@ export function Navbar({ route, navigate }: { route: Route; navigate: (r: Route)
   const go = (r: Route) => {
     setMenuOpen(false);
     navigate(r);
+  };
+
+  const handleSignOut = async () => {
+    setMenuOpen(false);
+    await signOut();
+    navigate({ name: 'home' });
   };
 
   const linkCls = (active: boolean) =>
@@ -39,21 +57,31 @@ export function Navbar({ route, navigate }: { route: Route; navigate: (r: Route)
           <button className={linkCls(route.name === 'home')} onClick={() => go({ name: 'home' })}>
             {t('nav.home')}
           </button>
-          <button
-            className={linkCls(route.name === 'demos')}
-            onClick={() => go({ name: 'demos' })}
-          >
+          <button className={linkCls(route.name === 'demos')} onClick={() => go({ name: 'demos' })}>
             {t('nav.demo')}
           </button>
-          <button className={linkCls(route.name === 'translate')} onClick={() => go({ name: 'translate' })}>
-            <span className="inline-flex items-center gap-1"><Globe className="h-3.5 w-3.5" /> {t('nav.translate')}</span>
+          <button
+            className={linkCls(route.name === 'translate')}
+            onClick={() => go({ name: 'translate' })}
+          >
+            <span className="inline-flex items-center gap-1">
+              <Globe className="h-3.5 w-3.5" /> {t('nav.translate')}
+            </span>
           </button>
-          <button className={linkCls(route.name === 'assistant')} onClick={() => go({ name: 'assistant' })}>
-            <span className="inline-flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5" /> {t('nav.assistant')}</span>
+          <button
+            className={linkCls(route.name === 'assistant')}
+            onClick={() => go({ name: 'assistant' })}
+          >
+            <span className="inline-flex items-center gap-1">
+              <MessageCircle className="h-3.5 w-3.5" /> {t('nav.assistant')}
+            </span>
           </button>
-          {profile ? (
+          {loggedIn ? (
             <>
-              <button className={linkCls(route.name === 'studio')} onClick={() => go({ name: 'studio' })}>
+              <button
+                className={linkCls(route.name === 'studio')}
+                onClick={() => go({ name: 'studio' })}
+              >
                 {t('nav.studio')}
               </button>
               <button
@@ -62,7 +90,7 @@ export function Navbar({ route, navigate }: { route: Route; navigate: (r: Route)
               >
                 {t('nav.dashboard')}
               </button>
-              {profile.role === 'admin' ? (
+              {isAdmin ? (
                 <button
                   className={`inline-flex items-center gap-1.5 ${linkCls(route.name === 'admin')}`}
                   onClick={() => go({ name: 'admin' })}
@@ -75,7 +103,11 @@ export function Navbar({ route, navigate }: { route: Route; navigate: (r: Route)
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-lg border border-navy-200 p-0.5" role="group" aria-label="Language">
+          <div
+            className="flex items-center rounded-lg border border-navy-200 p-0.5"
+            role="group"
+            aria-label="Language"
+          >
             {langs.map((l) => (
               <button
                 key={l.code}
@@ -88,29 +120,40 @@ export function Navbar({ route, navigate }: { route: Route; navigate: (r: Route)
               </button>
             ))}
           </div>
-          {profile ? (
-            <button
-              onClick={() => signOut()}
-              className="btn-ghost hidden sm:inline-flex"
-              title={profile.full_name}
-            >
-              <LogOut className="h-4 w-4" /> {t('nav.logout')}
-            </button>
+
+          {loggedIn ? (
+            <>
+              <button
+                onClick={handleSignOut}
+                className="btn-ghost hidden sm:inline-flex"
+                title={profile?.full_name ?? user?.email ?? ''}
+              >
+                <LogOut className="h-4 w-4" /> {t('nav.logout')}
+              </button>
+              <button
+                onClick={() => go({ name: 'dashboard' })}
+                className="btn-primary hidden sm:inline-flex"
+              >
+                <LayoutDashboard className="h-4 w-4" /> {t('nav.dashboard')}
+              </button>
+            </>
           ) : (
             <>
-              <button onClick={() => go({ name: 'login' })} className="btn-ghost hidden sm:inline-flex">
+              <button
+                onClick={() => go({ name: 'login' })}
+                className="btn-ghost hidden sm:inline-flex"
+              >
                 {t('nav.login')}
               </button>
-              <button onClick={() => go({ name: 'register' })} className="btn-primary hidden sm:inline-flex">
+              <button
+                onClick={() => go({ name: 'register' })}
+                className="btn-primary hidden sm:inline-flex"
+              >
                 {t('nav.register')}
               </button>
             </>
           )}
-          {profile ? (
-            <button onClick={() => go({ name: 'dashboard' })} className="btn-primary hidden sm:inline-flex">
-              <LayoutDashboard className="h-4 w-4" /> {t('nav.dashboard')}
-            </button>
-          ) : null}
+
           <button
             className="rounded-lg p-2 text-navy-600 hover:bg-navy-50 md:hidden"
             onClick={() => setMenuOpen((o) => !o)}
@@ -128,44 +171,62 @@ export function Navbar({ route, navigate }: { route: Route; navigate: (r: Route)
             <button className={linkCls(route.name === 'home')} onClick={() => go({ name: 'home' })}>
               {t('nav.home')}
             </button>
-            <button className={linkCls(route.name === 'demos')} onClick={() => go({ name: 'demos' })}>
+            <button
+              className={linkCls(route.name === 'demos')}
+              onClick={() => go({ name: 'demos' })}
+            >
               {t('nav.demo')}
             </button>
-            <button className={linkCls(route.name === 'translate')} onClick={() => go({ name: 'translate' })}>
+            <button
+              className={linkCls(route.name === 'translate')}
+              onClick={() => go({ name: 'translate' })}
+            >
               {t('nav.translate')}
             </button>
-            <button className={linkCls(route.name === 'assistant')} onClick={() => go({ name: 'assistant' })}>
+            <button
+              className={linkCls(route.name === 'assistant')}
+              onClick={() => go({ name: 'assistant' })}
+            >
               {t('nav.assistant')}
             </button>
-            {profile ? (
+            {loggedIn ? (
               <>
-                <button className={linkCls(route.name === 'studio')} onClick={() => go({ name: 'studio' })}>
+                <button
+                  className={linkCls(route.name === 'studio')}
+                  onClick={() => go({ name: 'studio' })}
+                >
                   {t('nav.studio')}
                 </button>
-                <button className={linkCls(route.name === 'dashboard')} onClick={() => go({ name: 'dashboard' })}>
+                <button
+                  className={linkCls(route.name === 'dashboard')}
+                  onClick={() => go({ name: 'dashboard' })}
+                >
                   {t('nav.dashboard')}
                 </button>
-                {profile.role === 'admin' ? (
-                  <button className={linkCls(route.name === 'admin')} onClick={() => go({ name: 'admin' })}>
+                {isAdmin ? (
+                  <button
+                    className={linkCls(route.name === 'admin')}
+                    onClick={() => go({ name: 'admin' })}
+                  >
                     {t('nav.admin')}
                   </button>
                 ) : null}
-                <button
-                  className="btn-ghost justify-start"
-                  onClick={() => {
-                    signOut();
-                    setMenuOpen(false);
-                  }}
-                >
+                <button className="btn-ghost justify-start" onClick={handleSignOut}>
                   <LogOut className="h-4 w-4" /> {t('nav.logout')}
                 </button>
               </>
             ) : (
               <>
-                <button className="btn-secondary justify-start" onClick={() => go({ name: 'login' })}>
+                <button
+                  className="btn-secondary justify-start"
+                  onClick={() => go({ name: 'login' })}
+                >
                   {t('nav.login')}
                 </button>
-                <button className="btn-primary justify-start" onClick={() => go({ name: 'register' })}>
+                <button
+                  className="btn-primary justify-start"
+                  onClick={() => go({ name: 'register' })}
+                >
                   {t('nav.register')}
                 </button>
               </>

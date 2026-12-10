@@ -7,11 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Profile } from './types';
 import { translate, type UiLanguage } from './i18n';
 
 interface AppState {
+  user: User | null;
   profile: Profile | null;
   loading: boolean;
   uiLang: UiLanguage;
@@ -24,6 +26,7 @@ interface AppState {
 const AppContext = createContext<AppState | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [uiLang, setUiLangState] = useState<UiLanguage>(
@@ -54,28 +57,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) await loadProfile(user.id);
+    const {
+      data: { user: currentUser },
+    } = await supabase.auth.getUser();
+    setUser(currentUser ?? null);
+    if (currentUser) await loadProfile(currentUser.id);
     else setProfile(null);
   }, [loadProfile]);
 
   useEffect(() => {
     let mounted = true;
+
     (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (mounted) setUser(session?.user ?? null);
       if (session?.user && mounted) await loadProfile(session.user.id);
       if (mounted) setLoading(false);
     })();
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       (async () => {
-        if (event === 'SIGNED_OUT') {
+        if (event === 'SIGNED_OUT' || !session?.user) {
+          setUser(null);
           setProfile(null);
-        } else if (session?.user) {
-          await loadProfile(session.user.id);
+          setLoading(false);
+          return;
         }
+        setUser(session.user);
+        setLoading(true); // wait for profile before routes decide where to go
+        await loadProfile(session.user.id);
         setLoading(false);
       })();
     });
+
     return () => {
       mounted = false;
       sub.subscription.unsubscribe();
@@ -84,14 +100,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
+    setUser(null);
     setProfile(null);
   }, []);
 
   const t = useCallback((key: string) => translate(uiLang, key), [uiLang]);
 
   const value = useMemo(
-    () => ({ profile, loading, uiLang, setUiLang, t, refreshProfile, signOut }),
-    [profile, loading, uiLang, setUiLang, t, refreshProfile, signOut]
+    () => ({
+      user,
+      profile,
+      loading,
+      uiLang,
+      setUiLang,
+      t,
+      refreshProfile,
+      signOut,
+    }),
+    [user, profile, loading, uiLang, setUiLang, t, refreshProfile, signOut]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

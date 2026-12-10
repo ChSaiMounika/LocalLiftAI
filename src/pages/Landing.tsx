@@ -391,92 +391,8 @@ export function Landing({ navigate }: { navigate: (r: Route) => void }) {
         </div>
       </section>
 
-      {/* Language support */}
-      <section id="try-demo" className="py-16 px-4">
-  <div className="mx-auto max-w-5xl">
-    <div className="mb-8 text-center">
-      <h2 className="text-3xl font-bold">Try LocalLift AI</h2>
-      <p className="mt-3 text-gray-600">
-        Experience how AI helps a local business reach more customers.
-      </p>
-    </div>
-
-    <div className="grid gap-6 md:grid-cols-2">
-      <div className="rounded-2xl border bg-white p-6">
-        <h3 className="mb-4 text-xl font-semibold">1. Enter your business</h3>
-
-        <label className="mb-2 block text-sm font-medium">
-          Business name
-        </label>
-        <input
-          id="demo-business-name"
-          className="mb-4 w-full rounded-lg border p-3"
-          placeholder="Example: Lakshmi Bakery"
-        />
-
-        <label className="mb-2 block text-sm font-medium">
-          What does your business offer?
-        </label>
-        <textarea
-          id="demo-business-description"
-          className="mb-4 w-full rounded-lg border p-3"
-          placeholder="Describe your products or services..."
-          rows={4}
-        />
-
-        <button
-          type="button"
-          onClick={() => {
-            const name = (
-              document.getElementById("demo-business-name") as HTMLInputElement
-            )?.value.trim();
-
-            const description = (
-              document.getElementById(
-                "demo-business-description"
-              ) as HTMLTextAreaElement
-            )?.value.trim();
-
-            const output = document.getElementById("demo-result");
-
-            if (!name || !description) {
-              if (output) {
-                output.textContent =
-                  "Please enter your business name and description.";
-              }
-              return;
-            }
-
-            if (output) {
-              output.textContent =
-                `${name} — ${description}. ` +
-                `Welcome to ${name}! Discover our products and services.`;
-            }
-          }}
-          className="rounded-lg bg-blue-600 px-5 py-3 font-medium text-white"
-        >
-          Generate Business Description
-        </button>
-      </div>
-
-      <div className="rounded-2xl border bg-gray-50 p-6">
-        <h3 className="mb-4 text-xl font-semibold">2. Your business preview</h3>
-
-        <div
-          id="demo-result"
-          className="min-h-32 whitespace-pre-wrap rounded-lg border bg-white p-4"
-        >
-          Your generated business description will appear here.
-        </div>
-
-        <p className="mt-4 text-sm text-gray-500">
-          This is a local interactive demo. Connect an AI API to generate
-          real AI-written content.
-        </p>
-      </div>
-    </div>
-  </div>
-</section>
+        {/* AI Business Growth Studio */}
+            <BusinessDemo />
 
       {/* Testimonials / useful information */}
       <section className="border-t border-navy-100 bg-navy-50/50 py-20">
@@ -608,12 +524,13 @@ function BusinessDemo() {
     <section id="try-demo" className="py-16">
       <div className="mx-auto max-w-5xl px-4">
         <div className="mb-8 text-center">
-          <h2 className="text-3xl font-extrabold text-navy-900">
-            Try LocalLift AI
-          </h2>
-          <p className="mt-3 text-navy-500">
-            Create a sample business profile in seconds.
-          </p>
+          <h2 className="text-3xl font-extrabold text-navy-900 sm:text-4xl">
+          Bring Your Business to Life with AI
+        </h2>
+        <p className="mx-auto mt-3 max-w-2xl text-navy-500">
+          Transform your business details into a professional profile that attracts
+          customers and helps your business grow.
+      </p>
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">

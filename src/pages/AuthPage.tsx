@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Mic, Store, Wrench, ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app-context';
@@ -7,6 +7,8 @@ import { Alert, Field } from '@/components/ui';
 import type { Route } from '@/App';
 import type { AccountType } from '@/lib/types';
 import { RegisterWizard } from '@/pages/RegisterWizard';
+
+const HOME_ROUTE = { name: 'home' } as Route;
 
 const LANG_OPTIONS = [
   { code: 'te', label: 'తెలుగు / Telugu' },
@@ -24,9 +26,14 @@ const LANG_OPTIONS = [
   { code: 'en', label: 'English' },
 ];
 
-export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navigate: (r: Route) => void }) {
-  const { t, refreshProfile } = useApp();
-  if (mode === 'register') return <RegisterWizard navigate={navigate} />;
+type AuthProps = {
+  mode: 'login' | 'register';
+  navigate: (r: Route) => void;
+};
+
+function AuthForm({ mode, navigate }: AuthProps) {
+  const { t, user, loading, refreshProfile } = useApp();
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -38,52 +45,87 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (!loading && user) {
+      navigate(HOME_ROUTE);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, user]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
     setNotice('');
     setBusy(true);
+
     try {
       if (mode === 'login') {
-        const { error: err } = await supabase.auth.signInWithPassword({ email, password });
-        if (err) throw new Error(err.message);
-        await refreshProfile();
-        navigate({ name: 'dashboard' });
-      } else {
-        if (password.length < 8) throw new Error('Password must be at least 8 characters.');
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
-        const { data, error: err } = await supabase.auth.signUp({
+        const { error: signInError } = await supabase.auth.signInWithPassword({
           email,
           password,
-          options: { data: { full_name: fullName, phone, location, preferred_language: language, account_type: accountType } },
         });
-        if (err) throw new Error(err.message);
-        if (data.user) {
-          const slug = slugify(fullName || 'vendor');
-          await supabase.from('profiles').upsert({
-            user_id: data.user.id,
-            full_name: fullName,
-            email,
-            phone,
-            location,
-            preferred_language: language,
-            account_type: accountType,
-            slug,
-          });
-          await supabase.from('businesses').insert({
-            user_id: data.user.id,
-            name: fullName ? `${fullName}'s Business` : 'My Business',
-            phone,
-            whatsapp: phone,
-            city: location,
-          });
-        }
-        setNotice('Account created. You can sign in now.');
+        if (signInError) throw new Error(signInError.message);
+
         await refreshProfile();
-        navigate({ name: 'dashboard' });
+        navigate(HOME_ROUTE);
+      } else {
+        if (password.length < 8) {
+          throw new Error('Password must be at least 8 characters.');
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          throw new Error('Enter a valid email address.');
+        }
+
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: fullName,
+              phone,
+              location,
+              preferred_language: language,
+              account_type: accountType,
+            },
+          },
+        });
+        if (signUpError) throw new Error(signUpError.message);
+
+        if (!data.session || !data.user) {
+          setNotice('Account created. Please check your email to confirm it, then sign in.');
+          return;
+        }
+
+        const slug = slugify(fullName || 'vendor');
+
+        const { error: profileError } = await supabase.from('profiles').upsert({
+          user_id: data.user.id,
+          full_name: fullName,
+          email,
+          phone,
+          location,
+          preferred_language: language,
+          account_type: accountType,
+          slug,
+        });
+        if (profileError) throw new Error(profileError.message);
+
+        const { error: businessError } = await supabase.from('businesses').insert({
+          user_id: data.user.id,
+          name: fullName ? `${fullName}'s Business` : 'My Business',
+          phone,
+          whatsapp: phone,
+          city: location,
+        });
+        if (businessError) throw new Error(businessError.message);
+
+        await refreshProfile();
+        navigate(HOME_ROUTE);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setError(
+        err instanceof Error ? err.message : 'Something went wrong. Please try again.'
+      );
     } finally {
       setBusy(false);
     }
@@ -92,7 +134,6 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
   return (
     <div className="mx-auto flex max-w-6xl animate-fade-up items-center justify-center px-4 py-12 sm:px-6">
       <div className="grid w-full overflow-hidden rounded-3xl border border-navy-100 shadow-card lg:grid-cols-2">
-        {/* Brand panel */}
         <div className="relative hidden flex-col justify-between bg-navy-900 p-10 lg:flex">
           <div
             className="pointer-events-none absolute inset-0"
@@ -109,22 +150,23 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
               Your voice is your website.
             </h2>
             <p className="mt-4 max-w-sm leading-[150%] text-navy-200">
-              Speak about your business in any language. LocalLift AI builds your profile, catalogue, QR code and
-              analytics — no typing required.
+              Speak about your business in any language. LocalLift AI builds your profile,
+              catalogue, QR code and analytics — no typing required.
             </p>
           </div>
           <ul className="relative space-y-3 text-sm text-navy-200">
-            {['Multilingual voice transcription', 'AI-drafted profiles you approve', 'Real QR codes and analytics'].map(
-              (item) => (
-                <li key={item} className="flex items-center gap-2">
-                  <ArrowRight className="h-4 w-4 text-teal-400" /> {item}
-                </li>
-              )
-            )}
+            {[
+              'Multilingual voice transcription',
+              'AI-drafted profiles you approve',
+              'Real QR codes and analytics',
+            ].map((item) => (
+              <li key={item} className="flex items-center gap-2">
+                <ArrowRight className="h-4 w-4 text-teal-400" /> {item}
+              </li>
+            ))}
           </ul>
         </div>
 
-        {/* Form panel */}
         <div className="bg-white p-8 sm:p-10">
           <h1 className="text-2xl font-extrabold text-navy-900">
             {mode === 'login' ? t('auth.loginTitle') : t('auth.registerTitle')}
@@ -136,12 +178,33 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">
             {mode === 'register' ? (
               <>
-                <Field label={t('auth.fullName')} value={fullName} onChange={setFullName} placeholder="Lakshmi K" required />
-                <Field label={t('auth.phone')} value={phone} onChange={setPhone} placeholder="+91 98765 43210" type="tel" />
-                <Field label={t('auth.location')} value={location} onChange={setLocation} placeholder="Vijayawada" />
+                <Field
+                  label={t('auth.fullName')}
+                  value={fullName}
+                  onChange={setFullName}
+                  placeholder="Lakshmi K"
+                  required
+                />
+                <Field
+                  label={t('auth.phone')}
+                  value={phone}
+                  onChange={setPhone}
+                  placeholder="+91 98765 43210"
+                  type="tel"
+                />
+                <Field
+                  label={t('auth.location')}
+                  value={location}
+                  onChange={setLocation}
+                  placeholder="Vijayawada"
+                />
                 <div>
                   <label className="label-text">{t('auth.language')}</label>
-                  <select className="input-field" value={language} onChange={(e) => setLanguage(e.target.value)}>
+                  <select
+                    className="input-field"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                  >
                     {LANG_OPTIONS.map((o) => (
                       <option key={o.code} value={o.code}>
                         {o.label}
@@ -152,12 +215,20 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
                 <div>
                   <span className="label-text">{t('auth.accountType')}</span>
                   <div className="grid grid-cols-2 gap-3">
-                    {(
-                      [
-                        { key: 'vendor' as AccountType, icon: Store, label: t('auth.vendor'), hint: t('auth.vendorHint') },
-                        { key: 'service_provider' as AccountType, icon: Wrench, label: t('auth.service'), hint: t('auth.serviceHint') },
-                      ]
-                    ).map((opt) => (
+                    {[
+                      {
+                        key: 'vendor' as AccountType,
+                        icon: Store,
+                        label: t('auth.vendor'),
+                        hint: t('auth.vendorHint'),
+                      },
+                      {
+                        key: 'service_provider' as AccountType,
+                        icon: Wrench,
+                        label: t('auth.service'),
+                        hint: t('auth.serviceHint'),
+                      },
+                    ].map((opt) => (
                       <button
                         type="button"
                         key={opt.key}
@@ -170,7 +241,9 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
                         aria-pressed={accountType === opt.key}
                       >
                         <opt.icon
-                          className={`h-5 w-5 ${accountType === opt.key ? 'text-teal-600' : 'text-navy-400'}`}
+                          className={`h-5 w-5 ${
+                            accountType === opt.key ? 'text-teal-600' : 'text-navy-400'
+                          }`}
                         />
                         <p className="mt-2 text-sm font-bold text-navy-900">{opt.label}</p>
                         <p className="mt-0.5 text-xs leading-snug text-navy-400">{opt.hint}</p>
@@ -180,7 +253,15 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
                 </div>
               </>
             ) : null}
-            <Field label={t('auth.email')} value={email} onChange={setEmail} placeholder="you@example.com" type="email" required />
+
+            <Field
+              label={t('auth.email')}
+              value={email}
+              onChange={setEmail}
+              placeholder="you@example.com"
+              type="email"
+              required
+            />
             <Field
               label={t('auth.password')}
               value={password}
@@ -194,7 +275,11 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
             {notice ? <Alert kind="success" message={notice} /> : null}
 
             <button type="submit" disabled={busy} className="btn-primary w-full py-3">
-              {busy ? 'Please wait…' : mode === 'login' ? t('auth.signIn') : t('auth.createAccount')}
+              {busy
+                ? 'Please wait…'
+                : mode === 'login'
+                  ? t('auth.signIn')
+                  : t('auth.createAccount')}
             </button>
           </form>
 
@@ -211,4 +296,11 @@ export function AuthPage({ mode, navigate }: { mode: 'login' | 'register'; navig
       </div>
     </div>
   );
+}
+
+export function AuthPage({ mode, navigate }: AuthProps) {
+  if (mode === 'register') {
+    return <RegisterWizard navigate={navigate} />;
+  }
+  return <AuthForm mode={mode} navigate={navigate} />;
 }

@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/lib/app-context';
 import { supabase } from '@/lib/supabase';
-import { getOrCreateBusiness, logEvent, profileCompletion, profileUrl, qrProfileUrl } from '@/lib/data';
+import {
+  getOrCreateBusiness,
+  logEvent,
+  profileCompletion,
+  profileUrl,
+  qrProfileUrl,
+} from '@/lib/data';
 import { drawQrToCanvas, qrToCanvas } from '@/lib/qr';
 import { Alert, Badge, Field, Modal, Spinner } from '@/components/ui';
 import type { Route } from '@/App';
@@ -39,10 +45,12 @@ const EVENT_LABELS: Record<EventType, string> = {
 };
 
 export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
-  const { profile, t } = useApp();
+  const { user, profile, t, refreshProfile, signOut } = useApp();
   const [business, setBusiness] = useState<Business | null>(null);
   const [items, setItems] = useState<CatalogItem[]>([]);
-  const [events, setEvents] = useState<{ event_type: EventType; is_demo: boolean; created_at: string }[]>([]);
+  const [events, setEvents] = useState<
+    { event_type: EventType; is_demo: boolean; created_at: string }[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [range, setRange] = useState(30);
@@ -106,10 +114,7 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
       const d = new Date(now);
       if (range <= 30) d.setDate(d.getDate() - i);
       else d.setMonth(d.getMonth() - i);
-      const key =
-        range <= 30
-          ? d.toISOString().slice(0, 10)
-          : d.toISOString().slice(0, 7);
+      const key = range <= 30 ? d.toISOString().slice(0, 10) : d.toISOString().slice(0, 7);
       buckets.push({ label: key, real: 0, demo: 0 });
     }
     for (const e of events) {
@@ -163,7 +168,9 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
         .from('catalog-images')
         .upload(path, file, { contentType: file.type, upsert: true });
       if (upErr) throw upErr;
-      const { data: { publicUrl } } = supabase.storage.from('catalog-images').getPublicUrl(path);
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from('catalog-images').getPublicUrl(path);
       const { data, error: dbErr } = await supabase
         .from('businesses')
         .update({ photo_url: publicUrl })
@@ -179,30 +186,67 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
     }
   }
 
-  if (loading) return <Spinner label={t('common.loading')} />;
-
-  if (!profile) {
+  if (!user) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center">
         <h1 className="text-2xl font-extrabold text-navy-900">Sign in to see your dashboard</h1>
         <div className="mt-6 flex justify-center gap-3">
-          <button onClick={() => navigate({ name: 'login' })} className="btn-primary">Sign in</button>
-          <button onClick={() => navigate({ name: 'register' })} className="btn-secondary">Create account</button>
+          <button onClick={() => navigate({ name: 'login' })} className="btn-primary">
+            Sign in
+          </button>
+          <button onClick={() => navigate({ name: 'register' })} className="btn-secondary">
+            Create account
+          </button>
         </div>
       </div>
     );
   }
 
-  if (!business) return <Spinner label={t('common.loading')} />;
+  if (!profile) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-20 text-center">
+        <h1 className="text-2xl font-extrabold text-navy-900">Finishing your account setup</h1>
+        <p className="mt-2 text-sm text-navy-500">
+          You are signed in, but your profile is not ready yet.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <button onClick={() => refreshProfile()} className="btn-primary">
+            Try again
+          </button>
+          <button
+            onClick={async () => {
+              await signOut();
+              navigate({ name: 'home' });
+            }}
+            className="btn-secondary"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading || !business) return <Spinner label={t('common.loading')} />;
 
   const maxDaily = Math.max(1, ...dailySeries.map((d) => d.real + d.demo));
 
   const statCards: { icon: typeof Eye; label: string; value: number | string; tone: string }[] = [
     { icon: Eye, label: t('dashboard.views'), value: stats.views, tone: 'bg-teal-50 text-teal-600' },
     { icon: QrCode, label: t('dashboard.scans'), value: stats.scans, tone: 'bg-leaf-50 text-leaf-600' },
-    { icon: MessageCircle, label: t('dashboard.whatsapp'), value: stats.whatsapp, tone: 'bg-emerald-50 text-emerald-600' },
+    {
+      icon: MessageCircle,
+      label: t('dashboard.whatsapp'),
+      value: stats.whatsapp,
+      tone: 'bg-emerald-50 text-emerald-600',
+    },
     { icon: Phone, label: t('dashboard.calls'), value: stats.calls, tone: 'bg-sky-50 text-sky-600' },
-    { icon: Package, label: t('dashboard.products'), value: items.length, tone: 'bg-amber-50 text-amber-600' },
+    {
+      icon: Package,
+      label: t('dashboard.products'),
+      value: items.length,
+      tone: 'bg-amber-50 text-amber-600',
+    },
   ];
 
   return (
@@ -210,10 +254,11 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-navy-900">{t('dashboard.title')}</h1>
-            <p className="mt-1 text-sm text-navy-500">
-              Counts below are saved events for this business. Zeros mean no events yet. The chart separates genuine activity from labelled demonstration events.
-            </p>
-            <p className="mt-1 text-navy-500">
+          <p className="mt-1 text-sm text-navy-500">
+            Counts below are saved events for this business. Zeros mean no events yet. The chart
+            separates genuine activity from labelled demonstration events.
+          </p>
+          <p className="mt-1 text-navy-500">
             {business.name} ·{' '}
             {business.is_published ? (
               <Badge tone="teal">Published</Badge>
@@ -242,9 +287,12 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
         </div>
       </div>
 
-      {error ? <div className="mt-4"><Alert kind="error" message={error} /></div> : null}
+      {error ? (
+        <div className="mt-4">
+          <Alert kind="error" message={error} />
+        </div>
+      ) : null}
 
-      {/* Stat cards */}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {statCards.map((s) => (
           <div key={s.label} className="card p-5">
@@ -258,7 +306,6 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        {/* Chart */}
         <div className="card p-6 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900">
@@ -270,7 +317,9 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
                   key={r.days}
                   onClick={() => setRange(r.days)}
                   className={`rounded-md px-3 py-1 text-xs font-bold transition-colors ${
-                    range === r.days ? 'bg-teal-600 text-white' : 'text-navy-500 hover:text-navy-800'
+                    range === r.days
+                      ? 'bg-teal-600 text-white'
+                      : 'text-navy-500 hover:text-navy-800'
                   }`}
                 >
                   {r.label}
@@ -284,7 +333,11 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
               const hPct = (total / maxDaily) * 100;
               const realShare = total ? (d.real / total) * 100 : 0;
               return (
-                <div key={i} className="group relative flex h-full flex-1 items-end" title={`${d.label}: ${d.real} real, ${d.demo} demo`}>
+                <div
+                  key={i}
+                  className="group relative flex h-full flex-1 items-end"
+                  title={`${d.label}: ${d.real} real, ${d.demo} demo`}
+                >
                   <div
                     className="w-full overflow-hidden rounded-t-md bg-navy-100 transition-all"
                     style={{ height: `${Math.max(hPct, total ? 4 : 2)}%` }}
@@ -305,7 +358,6 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
           </div>
         </div>
 
-        {/* Completion + QR */}
         <div className="space-y-6">
           <div className="card p-6">
             <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900">
@@ -320,7 +372,9 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
             <p className="mt-2 text-sm font-bold text-teal-700">{completion}% complete</p>
             <ul className="mt-4 space-y-1.5 text-sm text-navy-500">
               {!business.category && <li>Add a business category</li>}
-              {!business.description_en && !business.description_te && <li>Add a description in AI Studio</li>}
+              {!business.description_en && !business.description_te && (
+                <li>Add a description in AI Studio</li>
+              )}
               {!business.photo_url && <li>Upload a profile photo</li>}
               {!business.opening_hours && <li>Add opening hours</li>}
               {completion === 100 && <li className="font-semibold text-leaf-600">Ready to publish</li>}
@@ -334,7 +388,10 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
             <div className="mx-auto mt-4 w-fit rounded-2xl border border-navy-100 p-3">
               <QrCanvas value={scanUrl} />
             </div>
-            <p className="mt-2 text-xs text-navy-400">This code opens a trackable link. A scan is counted when that link is opened, not when you download the image.</p>
+            <p className="mt-2 text-xs text-navy-400">
+              This code opens a trackable link. A scan is counted when that link is opened, not when
+              you download the image.
+            </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button onClick={() => setQrOpen(true)} className="btn-primary">
                 <Download className="h-4 w-4" /> QR options
@@ -344,11 +401,12 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
         </div>
       </div>
 
-      {/* Recent activity */}
       <div className="card mt-6 p-6">
         <h2 className="text-lg font-bold text-navy-900">{t('dashboard.activity')}</h2>
         {events.length === 0 ? (
-          <p className="mt-3 text-sm text-navy-400">No activity yet. Share your QR code to start collecting real scans.</p>
+          <p className="mt-3 text-sm text-navy-400">
+            No activity yet. Share your QR code to start collecting real scans.
+          </p>
         ) : (
           <ul className="mt-4 divide-y divide-navy-50">
             {[...events]
@@ -361,7 +419,10 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
                     {e.is_demo ? <Badge tone="amber">demo</Badge> : null}
                   </span>
                   <span className="text-xs text-navy-300">
-                    {new Date(e.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    {new Date(e.created_at).toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                    })}
                   </span>
                 </li>
               ))}
@@ -383,19 +444,26 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
 
       <BusinessEditor business={business} onSaved={setBusiness} />
 
-      {/* Photo upload */}
       <div className="card mt-6 p-6">
         <h2 className="text-lg font-bold text-navy-900">Profile photo</h2>
         <div className="mt-4 flex flex-wrap items-center gap-4">
           {business.photo_url ? (
-            <img src={business.photo_url} alt="Business" className="h-16 w-16 rounded-2xl object-cover" />
+            <img
+              src={business.photo_url}
+              alt="Business"
+              className="h-16 w-16 rounded-2xl object-cover"
+            />
           ) : (
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-navy-50 text-navy-300">
               <Upload className="h-6 w-6" />
             </div>
           )}
           <label className="btn-secondary cursor-pointer">
-            {photoBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            {photoBusy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Upload className="h-4 w-4" />
+            )}
             Upload photo
             <input
               type="file"
@@ -407,7 +475,11 @@ export function Dashboard({ navigate }: { navigate: (r: Route) => void }) {
               }}
             />
           </label>
-          {photoError ? <div className="w-full"><Alert kind="error" message={photoError} /></div> : null}
+          {photoError ? (
+            <div className="w-full">
+              <Alert kind="error" message={photoError} />
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -476,7 +548,11 @@ function QrModal({
 
   async function shareQr() {
     if (navigator.share) {
-      await navigator.share({ title: businessName, text: `View ${businessName} on LocalLift AI`, url });
+      await navigator.share({
+        title: businessName,
+        text: `View ${businessName} on LocalLift AI`,
+        url,
+      });
     } else {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -492,9 +568,15 @@ function QrModal({
         </div>
         <p className="mt-3 max-w-xs break-all text-center text-xs text-navy-400">{scanUrl}</p>
         <div className="mt-5 grid w-full grid-cols-2 gap-2">
-          <button onClick={downloadPng} className="btn-primary"><Download className="h-4 w-4" /> PNG</button>
-          <button onClick={printQr} className="btn-secondary"><Printer className="h-4 w-4" /> Print</button>
-          <button onClick={shareQr} className="btn-secondary"><Share2 className="h-4 w-4" /> Share</button>
+          <button onClick={downloadPng} className="btn-primary">
+            <Download className="h-4 w-4" /> PNG
+          </button>
+          <button onClick={printQr} className="btn-secondary">
+            <Printer className="h-4 w-4" /> Print
+          </button>
+          <button onClick={shareQr} className="btn-secondary">
+            <Share2 className="h-4 w-4" /> Share
+          </button>
           <button
             onClick={async () => {
               await navigator.clipboard.writeText(url);
@@ -510,7 +592,13 @@ function QrModal({
   );
 }
 
-function BusinessEditor({ business, onSaved }: { business: Business; onSaved: (b: Business) => void }) {
+function BusinessEditor({
+  business,
+  onSaved,
+}: {
+  business: Business;
+  onSaved: (b: Business) => void;
+}) {
   const [form, setForm] = useState(business);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -549,38 +637,104 @@ function BusinessEditor({ business, onSaved }: { business: Business; onSaved: (b
       return;
     }
     onSaved(data as Business);
-    setMessage('Business details saved. They appear on the public page only while the profile is published.');
+    setMessage(
+      'Business details saved. They appear on the public page only while the profile is published.'
+    );
   }
 
   return (
     <section className="card mt-6 p-6">
       <h2 className="text-lg font-bold text-navy-900">Business details</h2>
-      <p className="mt-1 text-sm text-navy-500">Update the facts customers should see. Empty fields stay empty.</p>
+      <p className="mt-1 text-sm text-navy-500">
+        Update the facts customers should see. Empty fields stay empty.
+      </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <Field label="Business name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
-        <Field label="Category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
+        <Field
+          label="Business name"
+          value={form.name}
+          onChange={(v) => setForm({ ...form, name: v })}
+        />
+        <Field
+          label="Category"
+          value={form.category}
+          onChange={(v) => setForm({ ...form, category: v })}
+        />
         <Field label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
-        <Field label="WhatsApp number" value={form.whatsapp} onChange={(v) => setForm({ ...form, whatsapp: v })} />
-        <Field label="City or district" value={form.city} onChange={(v) => setForm({ ...form, city: v })} />
-        <Field label="Hours" value={form.opening_hours} onChange={(v) => setForm({ ...form, opening_hours: v })} />
+        <Field
+          label="WhatsApp number"
+          value={form.whatsapp}
+          onChange={(v) => setForm({ ...form, whatsapp: v })}
+        />
+        <Field
+          label="City or district"
+          value={form.city}
+          onChange={(v) => setForm({ ...form, city: v })}
+        />
+        <Field
+          label="Hours"
+          value={form.opening_hours}
+          onChange={(v) => setForm({ ...form, opening_hours: v })}
+        />
       </div>
       <label className="label-text mt-4">Address</label>
-      <textarea className="input-field" rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+      <textarea
+        className="input-field"
+        rows={2}
+        value={form.address}
+        onChange={(e) => setForm({ ...form, address: e.target.value })}
+      />
       <label className="label-text mt-4">Description (English)</label>
-      <textarea className="input-field" rows={3} dir="auto" value={form.description_en} onChange={(e) => setForm({ ...form, description_en: e.target.value })} />
+      <textarea
+        className="input-field"
+        rows={3}
+        dir="auto"
+        value={form.description_en}
+        onChange={(e) => setForm({ ...form, description_en: e.target.value })}
+      />
       <label className="label-text mt-4">Description (Telugu)</label>
-      <textarea className="input-field" rows={3} dir="auto" value={form.description_te} onChange={(e) => setForm({ ...form, description_te: e.target.value })} />
+      <textarea
+        className="input-field"
+        rows={3}
+        dir="auto"
+        value={form.description_te}
+        onChange={(e) => setForm({ ...form, description_te: e.target.value })}
+      />
       <label className="label-text mt-4">Products</label>
-      <textarea className="input-field" rows={2} dir="auto" value={form.products_text} onChange={(e) => setForm({ ...form, products_text: e.target.value })} />
+      <textarea
+        className="input-field"
+        rows={2}
+        dir="auto"
+        value={form.products_text}
+        onChange={(e) => setForm({ ...form, products_text: e.target.value })}
+      />
       <label className="label-text mt-4">Services</label>
-      <textarea className="input-field" rows={2} dir="auto" value={form.services_text} onChange={(e) => setForm({ ...form, services_text: e.target.value })} />
+      <textarea
+        className="input-field"
+        rows={2}
+        dir="auto"
+        value={form.services_text}
+        onChange={(e) => setForm({ ...form, services_text: e.target.value })}
+      />
       <label className="label-text mt-4">Prices you want shown as text</label>
-      <textarea className="input-field" rows={2} value={form.prices_text} onChange={(e) => setForm({ ...form, prices_text: e.target.value })} />
+      <textarea
+        className="input-field"
+        rows={2}
+        value={form.prices_text}
+        onChange={(e) => setForm({ ...form, prices_text: e.target.value })}
+      />
       <button type="button" className="btn-primary mt-4" disabled={busy} onClick={save}>
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save details
       </button>
-      {message ? <div className="mt-3"><Alert kind="success" message={message} /></div> : null}
-      {error ? <div className="mt-3"><Alert kind="error" message={error} /></div> : null}
+      {message ? (
+        <div className="mt-3">
+          <Alert kind="success" message={message} />
+        </div>
+      ) : null}
+      {error ? (
+        <div className="mt-3">
+          <Alert kind="error" message={error} />
+        </div>
+      ) : null}
     </section>
   );
 }
